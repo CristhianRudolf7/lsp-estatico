@@ -37,4 +37,4 @@ El modelo reconoce el alfabeto estático; J, Ñ y Z requieren movimiento y está
 
 ## Publicación
 
-Proyecto Vercel `senas-web`, equipo `cristhianr7s-projects`. Vercel compila `web/` con Vite desde el código de GitHub y publica `dist/` como archivos estáticos, junto con las cabeceras de `vercel.json`. No hay GPU alquilada, funciones de servidor ni servicios de inferencia externos.
+Proyecto Vercel `senas-web`, equipo `cristhianr7s-projects`. La publicación es manual: Vercel sirve como archivos estáticos la compilación de `web/` del commit indicado en `deployment.json`, junto con las cabeceras de `vercel.json`. El proyecto no está conectado al repositorio, así que subir cambios a GitHub no publica la web. No hay GPU alquilada, funciones de servidor ni servicios de inferencia externos. Más detalles en [Cómo se usa el servidor](../docs/uso-servidor.md).

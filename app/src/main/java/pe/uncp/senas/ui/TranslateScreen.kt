@@ -1,6 +1,7 @@
 package pe.uncp.senas.ui
 
 import android.util.Size
+import android.widget.Toast
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.Preview
@@ -39,7 +40,16 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Backspace
+import androidx.compose.material.icons.rounded.BookmarkAdd
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.SpaceBar
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -60,16 +70,20 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import pe.uncp.senas.Guess
 import pe.uncp.senas.R
 import pe.uncp.senas.TranslationState
 import pe.uncp.senas.TranslatorViewModel
 import pe.uncp.senas.ui.theme.Palette
+import pe.uncp.senas.util.ShareHelper
 import java.util.concurrent.Executors
 
 @Composable
@@ -77,12 +91,18 @@ fun TranslateScreen(
     vm: TranslatorViewModel,
     state: TranslationState,
     voiceOn: Boolean,
-    bottomInset: androidx.compose.ui.unit.Dp,
+    onSavePhrase: (text: String, asFavorite: Boolean) -> Unit,
+    bottomInset: Dp,
+    cameraLayer: @Composable (front: Boolean) -> Unit = { isFront ->
+        CameraPreview(front = isFront, onFrame = vm::analyze, modifier = Modifier.fillMaxSize())
+    },
 ) {
+    val context = LocalContext.current
     var front by rememberSaveable { mutableStateOf(true) }
+    val phrase by vm.phrase.collectAsStateWithLifecycle()
 
     Box(Modifier.fillMaxSize().background(Palette.Background)) {
-        CameraPreview(front = front, onFrame = vm::analyze, modifier = Modifier.fillMaxSize())
+        cameraLayer(front)
         HandOverlay(state.hand, mirrored = front, modifier = Modifier.fillMaxSize())
 
         // Velos superior e inferior para que el texto se lea sobre cualquier fondo.
@@ -91,37 +111,131 @@ fun TranslateScreen(
                 .background(Brush.verticalGradient(listOf(Palette.Background.copy(alpha = 0.85f), Color.Transparent)))
         )
         Box(
-            Modifier.fillMaxWidth().height(360.dp).align(Alignment.BottomCenter)
-                .background(Brush.verticalGradient(listOf(Color.Transparent, Palette.Background.copy(alpha = 0.92f))))
+            Modifier.fillMaxWidth().height(420.dp).align(Alignment.BottomCenter)
+                .background(Brush.verticalGradient(listOf(Color.Transparent, Palette.Background.copy(alpha = 0.94f))))
         )
 
         TopBar(
             voiceOn = voiceOn,
             onToggleVoice = vm::toggleVoice,
             onFlip = { front = !front },
-            modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(horizontal = 20.dp, vertical = 12.dp),
+            modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(horizontal = 18.dp, vertical = 12.dp),
         )
 
         AnimatedVisibility(
-            visible = state.ready && state.hand == null,
+            visible = state.ready && state.hand == null && phrase.isEmpty(),
             enter = fadeIn(), exit = fadeOut(),
             modifier = Modifier.align(Alignment.Center),
         ) { NoHandHint() }
 
-        ResultCard(
-            state = state,
-            onSpeak = { label -> vm.sayLabel(label) },
+        Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(start = 16.dp, end = 16.dp, bottom = bottomInset + 12.dp),
-        )
+                .padding(start = 16.dp, end = 16.dp, bottom = bottomInset + 10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            if (phrase.isNotEmpty()) {
+                PhraseBuilderBar(
+                    phrase = phrase,
+                    onSpeak = { vm.say(phrase) },
+                    onSpace = { vm.appendToPhrase(" ") },
+                    onBackspace = vm::backspacePhrase,
+                    onClear = vm::clearPhrase,
+                    onSave = { asFav ->
+                        onSavePhrase(phrase, asFav)
+                        Toast.makeText(
+                            context,
+                            if (asFav) "Guardada en favoritas" else "Guardada en historial",
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                    },
+                    onShare = { ShareHelper.shareText(context, phrase) },
+                )
+            }
+            ResultCard(
+                state = state,
+                onSpeak = { label -> vm.sayLabel(label) },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
+}
+
+@Composable
+private fun PhraseBuilderBar(
+    phrase: String,
+    onSpeak: () -> Unit,
+    onSpace: () -> Unit,
+    onBackspace: () -> Unit,
+    onClear: () -> Unit,
+    onSave: (Boolean) -> Unit,
+    onShare: () -> Unit,
+) {
+    Glass(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), alpha = 0.82f) {
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = phrase,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = Color.White,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                IconButton(onClick = onSpeak, modifier = Modifier.size(34.dp)) {
+                    Icon(Icons.Rounded.VolumeUp, "Escuchar frase", tint = Palette.Teal, modifier = Modifier.size(20.dp))
+                }
+                IconButton(onClick = onSpace, modifier = Modifier.size(34.dp)) {
+                    Icon(Icons.Rounded.SpaceBar, "Espacio", tint = Color.White, modifier = Modifier.size(20.dp))
+                }
+                IconButton(onClick = onBackspace, modifier = Modifier.size(34.dp)) {
+                    Icon(Icons.AutoMirrored.Rounded.Backspace, "Borrar letra", tint = Color.White, modifier = Modifier.size(19.dp))
+                }
+            }
+            Spacer(Modifier.height(4.dp))
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    MiniGlassAction(Icons.Rounded.BookmarkAdd, "Guardar", Palette.Violet) { onSave(false) }
+                    MiniGlassAction(Icons.Rounded.Star, "Favorita", Palette.Amber) { onSave(true) }
+                    MiniGlassAction(Icons.Rounded.Share, "Compartir", Palette.Teal, onShare)
+                }
+                IconButton(onClick = onClear, modifier = Modifier.size(30.dp)) {
+                    Icon(Icons.Rounded.DeleteOutline, "Limpiar", tint = Palette.Muted, modifier = Modifier.size(18.dp))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MiniGlassAction(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    tint: Color,
+    onClick: () -> Unit,
+) {
+    Row(
+        Modifier
+            .clip(CircleShape)
+            .background(tint.copy(alpha = 0.16f))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, null, tint = tint, modifier = Modifier.size(14.dp))
+        Spacer(Modifier.width(4.dp))
+        Text(label, style = MaterialTheme.typography.labelSmall, color = Color.White)
     }
 }
 
 @Composable
 private fun TopBar(voiceOn: Boolean, onToggleVoice: () -> Unit, onFlip: () -> Unit, modifier: Modifier) {
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Glass(shape = CircleShape, alpha = 0.6f) {
+        Glass(shape = CircleShape, alpha = 0.62f) {
             Row(Modifier.padding(start = 8.dp, end = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     Modifier.size(32.dp).clip(CircleShape).background(Palette.Accent),
@@ -130,7 +244,7 @@ private fun TopBar(voiceOn: Boolean, onToggleVoice: () -> Unit, onFlip: () -> Un
                     Icon(painterResource(R.drawable.ic_sign_language), null, tint = Color.White, modifier = Modifier.size(18.dp))
                 }
                 Spacer(Modifier.width(10.dp))
-                Text("Señas", style = MaterialTheme.typography.titleMedium, color = Color.White)
+                Text("LSP Móvil", style = MaterialTheme.typography.titleMedium, color = Color.White)
             }
         }
         Spacer(Modifier.weight(1f))
@@ -174,10 +288,10 @@ private fun NoHandHint() {
 private fun ResultCard(state: TranslationState, onSpeak: (String) -> Unit, modifier: Modifier) {
     val guess = state.guess
     val locked = state.stable != null && state.stable == guess?.label
-    Glass(modifier.fillMaxWidth(), shape = RoundedCornerShape(32.dp), alpha = 0.78f) {
+    Glass(modifier.fillMaxWidth(), shape = RoundedCornerShape(30.dp), alpha = 0.80f) {
         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             LetterTile(label = guess?.label, locked = locked, onClick = { guess?.let { onSpeak(it.label) } })
-            Spacer(Modifier.width(18.dp))
+            Spacer(Modifier.width(16.dp))
             Column(Modifier.weight(1f)) {
                 when {
                     state.error != null -> {
@@ -188,7 +302,7 @@ private fun ResultCard(state: TranslationState, onSpeak: (String) -> Unit, modif
                     !state.ready -> {
                         StatusPill("Preparando", Palette.Muted)
                         Spacer(Modifier.height(8.dp))
-                        Text("Cargando el modelo en tu teléfono…", style = MaterialTheme.typography.bodyMedium, color = Palette.Muted)
+                        Text("Cargando el modelo offline en tu teléfono…", style = MaterialTheme.typography.bodyMedium, color = Palette.Muted)
                     }
                     guess == null -> {
                         StatusPill(if (state.hand == null) "Esperando mano" else "Analizando", Palette.Muted)
@@ -208,7 +322,7 @@ private fun ResultCard(state: TranslationState, onSpeak: (String) -> Unit, modif
 @Composable
 private fun GuessDetails(guess: Guess, locked: Boolean, alternatives: List<Guess>) {
     if (locked) StatusPill("Reconocida", Palette.Teal) else StatusPill("Mantén la seña", Palette.Violet)
-    Spacer(Modifier.height(10.dp))
+    Spacer(Modifier.height(8.dp))
     Row(verticalAlignment = Alignment.Bottom) {
         Text(
             if (guess.label == " ") "Espacio" else "Letra ${guess.label}",
@@ -220,7 +334,7 @@ private fun GuessDetails(guess: Guess, locked: Boolean, alternatives: List<Guess
     Spacer(Modifier.height(8.dp))
     GradientBar(guess.confidence, Modifier.fillMaxWidth())
     if (alternatives.isNotEmpty()) {
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("También:", style = MaterialTheme.typography.labelMedium, color = Palette.Muted)
             alternatives.forEach { alt ->
@@ -241,10 +355,10 @@ private fun LetterTile(label: String?, locked: Boolean, onClick: () -> Unit) {
     val border = if (locked) Palette.Accent else Brush.linearGradient(listOf(Palette.Outline, Palette.Outline))
     Box(
         Modifier
-            .size(112.dp)
-            .clip(RoundedCornerShape(26.dp))
+            .size(104.dp)
+            .clip(RoundedCornerShape(24.dp))
             .background(Palette.Surface)
-            .border(2.dp, border, RoundedCornerShape(26.dp))
+            .border(2.dp, border, RoundedCornerShape(24.dp))
             .clickable(enabled = label != null, role = Role.Button, onClickLabel = "Escuchar", onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -260,11 +374,11 @@ private fun LetterTile(label: String?, locked: Boolean, onClick: () -> Unit) {
             label = "letter",
         ) { l ->
             when (l) {
-                null -> Text("?", style = MaterialTheme.typography.displayLarge.copy(fontSize = 64.sp), color = Palette.Outline)
-                " " -> Text("␣", style = MaterialTheme.typography.displayLarge.copy(fontSize = 64.sp), color = Color.White)
+                null -> Text("?", style = MaterialTheme.typography.displayLarge.copy(fontSize = 60.sp), color = Palette.Outline)
+                " " -> Text("␣", style = MaterialTheme.typography.displayLarge.copy(fontSize = 60.sp), color = Color.White)
                 else -> Text(
                     l,
-                    style = MaterialTheme.typography.displayLarge.copy(fontSize = 72.sp, lineHeight = 72.sp),
+                    style = MaterialTheme.typography.displayLarge.copy(fontSize = 68.sp, lineHeight = 68.sp),
                     color = Color.White,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.alpha(if (locked) 1f else 0.75f),
@@ -282,7 +396,7 @@ private fun LetterTile(label: String?, locked: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun CameraPreview(front: Boolean, onFrame: (androidx.camera.core.ImageProxy) -> Unit, modifier: Modifier) {
+internal fun CameraPreview(front: Boolean, onFrame: (androidx.camera.core.ImageProxy) -> Unit, modifier: Modifier) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val previewView = remember {
