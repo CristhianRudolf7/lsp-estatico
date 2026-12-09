@@ -43,7 +43,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -59,7 +58,7 @@ import androidx.compose.ui.unit.sp
 import pe.uncp.senas.R
 import pe.uncp.senas.data.Alphabet
 import pe.uncp.senas.data.SignLetter
-import pe.uncp.senas.ui.theme.Palette
+import pe.uncp.senas.ui.theme.SenasThemeTokens
 
 @Composable
 internal fun rememberSignImage(letter: SignLetter): ImageBitmap? {
@@ -73,22 +72,32 @@ internal fun rememberSignImage(letter: SignLetter): ImageBitmap? {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AlphabetScreen(onSpeak: (String) -> Unit, bottomInset: Dp) {
+fun AlphabetScreen(
+    onSpeak: (String) -> Unit,
+    bottomInset: Dp,
+    embedded: Boolean = false,
+) {
+    val colors = SenasThemeTokens.colors
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
 
     Box(
-        Modifier.fillMaxSize().background(
-            Brush.verticalGradient(0f to Color(0xFF17142B), 0.35f to Palette.Background)
+        Modifier.fillMaxSize().then(
+            if (embedded) Modifier
+            else Modifier.background(Brush.verticalGradient(0f to colors.headerGlow, 0.35f to colors.background))
         )
     ) {
         LazyVerticalGrid(
             columns = GridCells.Fixed(3),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = bottomInset + 24.dp),
+            contentPadding = PaddingValues(
+                start = if (embedded) 0.dp else 16.dp,
+                end = if (embedded) 0.dp else 16.dp,
+                bottom = bottomInset + 24.dp,
+            ),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier.fillMaxSize().statusBarsPadding(),
+            modifier = Modifier.fillMaxSize().then(if (embedded) Modifier else Modifier.statusBarsPadding()),
         ) {
-            item(span = { GridItemSpan(maxLineSpan) }) { Header() }
+            item(span = { GridItemSpan(maxLineSpan) }) { AlphabetHeader(compact = embedded) }
             items(Alphabet.letters, key = { it.letter }) { letter ->
                 LetterCard(letter, onClick = { selected = letter.letter })
             }
@@ -100,9 +109,9 @@ fun AlphabetScreen(onSpeak: (String) -> Unit, bottomInset: Dp) {
         ModalBottomSheet(
             onDismissRequest = { selected = null },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = Palette.Surface,
+            containerColor = colors.surface,
             dragHandle = {
-                Box(Modifier.padding(top = 12.dp).size(width = 40.dp, height = 4.dp).clip(CircleShape).background(Palette.Outline))
+                Box(Modifier.padding(top = 12.dp).size(width = 40.dp, height = 4.dp).clip(CircleShape).background(colors.outline))
             },
         ) {
             LetterDetail(current, onSpeak = { onSpeak(current.spokenName) })
@@ -111,24 +120,29 @@ fun AlphabetScreen(onSpeak: (String) -> Unit, bottomInset: Dp) {
 }
 
 @Composable
-private fun Header() {
-    Column(Modifier.padding(top = 20.dp, bottom = 8.dp)) {
-        Text("Alfabeto", style = MaterialTheme.typography.headlineLarge, color = Palette.Text)
-        Spacer(Modifier.height(6.dp))
+private fun AlphabetHeader(compact: Boolean) {
+    val colors = SenasThemeTokens.colors
+    Column(Modifier.padding(top = if (compact) 4.dp else 20.dp, bottom = 8.dp)) {
+        if (!compact) {
+            Text("Alfabeto", style = MaterialTheme.typography.headlineLarge, color = colors.text)
+            Spacer(Modifier.height(6.dp))
+        }
         Text(
-            "Guía de referencia del alfabeto dactilológico. Toca una letra para verla de cerca y escuchar su nombre.",
-            style = MaterialTheme.typography.bodyMedium, color = Palette.Muted,
+            "Guía de referencia del alfabeto dactilológico peruano. Toca una letra para verla de cerca y escuchar su nombre.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = colors.muted,
         )
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            StatusPill("24 se reconocen", Palette.Teal)
-            StatusPill("J, Ñ, Z con movimiento", Palette.Amber)
+            StatusPill("24 se reconocen", colors.teal)
+            StatusPill("J, Ñ, Z con movimiento", colors.amber)
         }
     }
 }
 
 @Composable
 private fun LetterCard(letter: SignLetter, onClick: () -> Unit) {
+    val colors = SenasThemeTokens.colors
     val image = rememberSignImage(letter)
     val shape = RoundedCornerShape(22.dp)
     Box(
@@ -136,28 +150,32 @@ private fun LetterCard(letter: SignLetter, onClick: () -> Unit) {
             .fillMaxWidth()
             .aspectRatio(0.82f)
             .clip(shape)
-            .background(Palette.Surface)
-            .border(1.dp, Color.White.copy(alpha = 0.06f), shape)
+            .background(colors.surface)
+            .border(1.dp, colors.outline, shape)
             .clickable(role = Role.Button, onClickLabel = "Ver letra ${letter.letter}", onClick = onClick),
     ) {
         if (image != null) {
             Image(
-                image, contentDescription = "Seña de la letra ${letter.letter}",
-                colorFilter = ColorFilter.tint(Palette.Text),
-                modifier = Modifier.align(Alignment.Center).padding(top = 18.dp, start = 14.dp, end = 14.dp, bottom = 10.dp)
-                    .fillMaxSize().alpha(if (letter.recognized) 0.92f else 0.5f),
+                image,
+                contentDescription = "Seña de la letra ${letter.letter}",
+                colorFilter = ColorFilter.tint(colors.text),
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .padding(top = 18.dp, start = 14.dp, end = 14.dp, bottom = 10.dp)
+                    .fillMaxSize()
+                    .alpha(if (letter.recognized) 0.92f else 0.5f),
             )
         }
         Text(
             letter.letter,
             style = MaterialTheme.typography.titleLarge.copy(
-                brush = if (letter.recognized) Palette.AccentHorizontal else Brush.linearGradient(listOf(Palette.Amber, Palette.Amber)),
+                brush = if (letter.recognized) colors.accentHorizontal else Brush.linearGradient(listOf(colors.amber, colors.amber)),
             ),
             modifier = Modifier.padding(start = 12.dp, top = 8.dp),
         )
         if (!letter.recognized) {
             Box(
-                Modifier.align(Alignment.TopEnd).padding(10.dp).size(8.dp).clip(CircleShape).background(Palette.Amber)
+                Modifier.align(Alignment.TopEnd).padding(10.dp).size(8.dp).clip(CircleShape).background(colors.amber)
             )
         }
     }
@@ -165,6 +183,7 @@ private fun LetterCard(letter: SignLetter, onClick: () -> Unit) {
 
 @Composable
 private fun LetterDetail(letter: SignLetter, onSpeak: () -> Unit) {
+    val colors = SenasThemeTokens.colors
     val image = rememberSignImage(letter)
     Column(
         Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 24.dp, vertical = 12.dp),
@@ -172,22 +191,26 @@ private fun LetterDetail(letter: SignLetter, onSpeak: () -> Unit) {
     ) {
         Text(
             buildAnnotatedString {
-                withStyle(SpanStyle(color = Palette.Muted, fontSize = 16.sp)) { append("Letra  ") }
-                withStyle(SpanStyle(brush = Palette.AccentHorizontal)) { append(letter.letter) }
+                withStyle(SpanStyle(color = colors.muted, fontSize = 16.sp)) { append("Letra  ") }
+                withStyle(SpanStyle(brush = colors.accentHorizontal)) { append(letter.letter) }
             },
             style = MaterialTheme.typography.headlineLarge.copy(fontSize = 44.sp, lineHeight = 48.sp),
         )
-        Text("Se pronuncia “${letter.spokenName}”", style = MaterialTheme.typography.bodyMedium, color = Palette.Muted)
+        Text("Se pronuncia “${letter.spokenName}”", style = MaterialTheme.typography.bodyMedium, color = colors.muted)
         Spacer(Modifier.height(20.dp))
         Box(
-            Modifier.fillMaxWidth().aspectRatio(1.1f).clip(RoundedCornerShape(28.dp))
-                .background(Brush.radialGradient(listOf(Palette.Violet.copy(alpha = 0.22f), Palette.SurfaceHigh))),
+            Modifier
+                .fillMaxWidth()
+                .aspectRatio(1.1f)
+                .clip(RoundedCornerShape(28.dp))
+                .background(Brush.radialGradient(listOf(colors.violet.copy(alpha = 0.22f), colors.surfaceHigh))),
             contentAlignment = Alignment.Center,
         ) {
             if (image != null) {
                 Image(
-                    image, contentDescription = "Seña de la letra ${letter.letter}",
-                    colorFilter = ColorFilter.tint(Color.White),
+                    image,
+                    contentDescription = "Seña de la letra ${letter.letter}",
+                    colorFilter = ColorFilter.tint(colors.text),
                     modifier = Modifier.fillMaxSize().padding(28.dp),
                 )
             }
@@ -195,14 +218,19 @@ private fun LetterDetail(letter: SignLetter, onSpeak: () -> Unit) {
         Spacer(Modifier.height(16.dp))
         if (!letter.recognized) {
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Palette.Amber.copy(alpha = 0.12f)).padding(14.dp),
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(colors.amber.copy(alpha = 0.14f))
+                    .padding(14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(painterResource(R.drawable.ic_info), null, tint = Palette.Amber, modifier = Modifier.size(20.dp))
+                Icon(painterResource(R.drawable.ic_info), null, tint = colors.amber, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(10.dp))
                 Text(
                     "Esta letra se hace con movimiento, así que el traductor de señas estáticas no la reconoce.",
-                    style = MaterialTheme.typography.bodyMedium, color = Palette.Text,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.text,
                 )
             }
             Spacer(Modifier.height(16.dp))

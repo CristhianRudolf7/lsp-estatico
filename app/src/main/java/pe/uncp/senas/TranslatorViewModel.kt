@@ -13,12 +13,21 @@ import kotlinx.coroutines.launch
 import pe.uncp.senas.camera.HandLandmarks
 import pe.uncp.senas.camera.HandTracker
 import pe.uncp.senas.data.Alphabet
+import pe.uncp.senas.data.preferences.AppSettings
 import pe.uncp.senas.ml.ExtraTreesModel
 import pe.uncp.senas.ml.HandFeatures
 import pe.uncp.senas.ml.SignStabilizer
 import pe.uncp.senas.speech.Speaker
+import pe.uncp.senas.util.HapticFeedbackManager
+import java.util.concurrent.atomic.AtomicLong
 
 data class Guess(val label: String, val confidence: Float)
+
+data class StableSignEvent(
+    val seq: Long,
+    val label: String,
+    val confidence: Float,
+)
 
 data class TranslationState(
     val ready: Boolean = false,
@@ -36,10 +45,24 @@ class TranslatorViewModel(app: Application) : AndroidViewModel(app) {
     private val _voiceOn = MutableStateFlow(true)
     val voiceOn: StateFlow<Boolean> = _voiceOn.asStateFlow()
 
+    private val _phrase = MutableStateFlow("")
+    val phrase: StateFlow<String> = _phrase.asStateFlow()
+
+    private val _autoAppend = MutableStateFlow(true)
+    val autoAppend: StateFlow<Boolean> = _autoAppend.asStateFlow()
+
+    private val _stableEvent = MutableStateFlow<StableSignEvent?>(null)
+    val stableEvent: StateFlow<StableSignEvent?> = _stableEvent.asStateFlow()
+
     private val speaker = Speaker(app)
+    private val haptic = HapticFeedbackManager(app)
     private val stabilizer = SignStabilizer()
+    private val eventSeq = AtomicLong(0L)
+
     @Volatile private var model: ExtraTreesModel? = null
     @Volatile private var tracker: HandTracker? = null
+    @Volatile private var hapticEnabled: Boolean = true
+    @Volatile private var practiceModeActive: Boolean = false
     private var lastSpoken: String? = null
 
     init {
@@ -50,8 +73,22 @@ class TranslatorViewModel(app: Application) : AndroidViewModel(app) {
                 _state.update { it.copy(ready = true) }
             } catch (e: Exception) {
                 _state.update { it.copy(error = e.message ?: "No se pudo cargar el modelo") }
+            } catch (e: LinkageError) {
+                // Native MediaPipe library missing for this device/ABI: report instead of crashing.
+                _state.update { it.copy(error = "No se pudo cargar el detector de manos") }
             }
         }
+    }
+
+    fun applySettings(settings: AppSettings) {
+        hapticEnabled = settings.hapticEnabled
+        speaker.configure(settings.ttsSpeed, settings.ttsPitch)
+    }
+
+    fun setPracticeModeActive(active: Boolean) {
+        practiceModeActive = active
+        stabilizer.reset()
+        lastSpoken = null
     }
 
     fun analyze(proxy: ImageProxy) {
@@ -61,10 +98,39 @@ class TranslatorViewModel(app: Application) : AndroidViewModel(app) {
 
     fun toggleVoice() = _voiceOn.update { !it }
 
+    fun toggleAutoAppend() = _autoAppend.update { !it }
+
+    fun appendToPhrase(label: String) {
+        _phrase.update { current ->
+            val next = if (label == " ") {
+                if (current.isEmpty() || current.endsWith(" ")) current else "$current "
+            } else {
+                current + label
+            }
+            next.take(280)
+        }
+    }
+
+    fun backspacePhrase() {
+        _phrase.update { if (it.isNotEmpty()) it.dropLast(1) else it }
+    }
+
+    fun clearPhrase() {
+        _phrase.value = ""
+    }
+
     fun say(text: String) = speaker.speak(text)
 
     fun sayLabel(label: String) {
         if (label != " ") speaker.speak(Alphabet.spokenName(label) ?: label)
+    }
+
+    fun tickSuccess() {
+        if (hapticEnabled) haptic.tickSuccess()
+    }
+
+    fun tickDetected() {
+        if (hapticEnabled) haptic.tickDetected()
     }
 
     private fun onHand(hand: HandLandmarks?) {
@@ -90,7 +156,16 @@ class TranslatorViewModel(app: Application) : AndroidViewModel(app) {
 
         if (stable != null && stable != lastSpoken) {
             lastSpoken = stable
-            if (_voiceOn.value) sayLabel(stable)
+            _stableEvent.value = StableSignEvent(
+                seq = eventSeq.incrementAndGet(),
+                label = stable,
+                confidence = best.confidence,
+            )
+            if (!practiceModeActive) {
+                if (hapticEnabled) haptic.tickDetected()
+                if (_voiceOn.value) sayLabel(stable)
+                if (_autoAppend.value) appendToPhrase(stable)
+            }
         }
         _state.update { it.copy(hand = hand, guess = best, stable = stable, alternatives = alternatives) }
     }

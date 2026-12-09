@@ -29,17 +29,21 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import pe.uncp.senas.R
-import pe.uncp.senas.ui.theme.Palette
+import pe.uncp.senas.ui.theme.SenasThemeTokens
 
 @Composable
 fun PermissionScreen(permanentlyDenied: Boolean, onRequest: () -> Unit, bottomInset: Dp) {
+    val colors = SenasThemeTokens.colors
     Box(
-        Modifier.fillMaxSize().background(
-            Brush.radialGradient(
-                listOf(Palette.Indigo.copy(alpha = 0.35f), Palette.Background),
-                radius = 1400f,
+        Modifier
+            .fillMaxSize()
+            .background(colors.background)
+            .background(
+                Brush.radialGradient(
+                    listOf(colors.indigo.copy(alpha = if (colors.isDark) 0.35f else 0.16f), Color.Transparent),
+                    radius = 1400f,
+                )
             )
-        )
     ) {
         Column(
             Modifier.fillMaxSize().statusBarsPadding().padding(start = 28.dp, end = 28.dp, bottom = bottomInset + 24.dp),
@@ -47,10 +51,10 @@ fun PermissionScreen(permanentlyDenied: Boolean, onRequest: () -> Unit, bottomIn
             verticalArrangement = Arrangement.Center,
         ) {
             Box(contentAlignment = Alignment.Center) {
-                Box(Modifier.size(200.dp).clip(CircleShape).background(Palette.Violet.copy(alpha = 0.08f)))
-                Box(Modifier.size(150.dp).clip(CircleShape).background(Palette.Violet.copy(alpha = 0.12f)))
+                Box(Modifier.size(200.dp).clip(CircleShape).background(colors.violet.copy(alpha = 0.08f)))
+                Box(Modifier.size(150.dp).clip(CircleShape).background(colors.violet.copy(alpha = 0.12f)))
                 Box(
-                    Modifier.size(104.dp).clip(CircleShape).background(Palette.Accent)
+                    Modifier.size(104.dp).clip(CircleShape).background(colors.accent)
                         .border(1.dp, Color.White.copy(alpha = 0.25f), CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -61,26 +65,27 @@ fun PermissionScreen(permanentlyDenied: Boolean, onRequest: () -> Unit, bottomIn
             Text(
                 "Traduce señas\nal instante",
                 style = MaterialTheme.typography.headlineLarge,
-                color = Palette.Text,
+                color = colors.text,
                 textAlign = TextAlign.Center,
             )
             Spacer(Modifier.height(14.dp))
             Text(
                 "Muestra una letra del alfabeto dactilológico a la cámara y la verás escrita y escucharás su nombre.",
                 style = MaterialTheme.typography.bodyLarge,
-                color = Palette.Muted,
+                color = colors.muted,
                 textAlign = TextAlign.Center,
             )
             Spacer(Modifier.height(28.dp))
             Row(
-                Modifier.clip(CircleShape).background(Color.White.copy(alpha = 0.06f)).padding(horizontal = 14.dp, vertical = 8.dp),
+                Modifier.clip(CircleShape).background(colors.surfaceHigh).padding(horizontal = 14.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(Modifier.size(7.dp).clip(CircleShape).background(Palette.Teal))
+                Box(Modifier.size(7.dp).clip(CircleShape).background(colors.teal))
                 Spacer(Modifier.width(8.dp))
                 Text(
                     "Todo se procesa en tu teléfono, sin internet",
-                    style = MaterialTheme.typography.labelMedium, color = Palette.Text,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = colors.text,
                 )
             }
             Spacer(Modifier.height(36.dp))
@@ -94,7 +99,9 @@ fun PermissionScreen(permanentlyDenied: Boolean, onRequest: () -> Unit, bottomIn
                 Spacer(Modifier.height(12.dp))
                 Text(
                     "El permiso de cámara está desactivado. Actívalo en Ajustes > Permisos.",
-                    style = MaterialTheme.typography.bodyMedium, color = Palette.Muted, textAlign = TextAlign.Center,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.muted,
+                    textAlign = TextAlign.Center,
                 )
             }
         }
